@@ -1,0 +1,23 @@
+# Nuxt
+node_modules/
+.nuxt/
+.output/
+dist/
+.nitro/
+
+# Env — never commit real values
+.env
+.env.*
+!.env.example
+
+# Capacitor native projects (generated)
+ios/
+android/
+
+# Logs / OS
+*.log
+.DS_Store
+
+# Playwright
+test-results/
+playwright-report/

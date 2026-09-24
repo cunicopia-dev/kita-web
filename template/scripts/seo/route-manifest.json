@@ -1,0 +1,5 @@
+{
+  "generated": "template",
+  "source": "your.entity_table",
+  "ids": ["demo-1", "demo-2", "demo-3"]
+}

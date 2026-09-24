@@ -1,0 +1,5 @@
+# robots.txt — list ONLY the sitemap index. Family sitemaps stay unlisted
+# (they are still crawlable). See kita-seo-engine for the full strategy.
+User-agent: *
+Allow: /
+Sitemap: https://{{APP_URL}}/sitemap.xml

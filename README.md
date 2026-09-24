@@ -1,121 +1,246 @@
 # kita-web
 
-The web tier of **kita** (Keith's Information Technology Architecture) — a
-micro-SaaS framework. A Nuxt 3 single-artifact skeleton: **one `nuxi generate`
-build produces one `dist/` directory** that serves the crawler-facing static
-site *and* the authenticated SPA. No version skew between UI and server, one
-honest artifact to deploy.
+The web tier of **kita** (Keith's Information Technology Architecture), a
+micro-SaaS framework. A Nuxt 4 + Nuxt UI 4 + Tailwind 4 single-artifact
+template: **one `nuxt generate` produces one `dist/` directory** that serves
+the crawler-facing static site *and* the authenticated SPA. There is no
+version skew between UI and server, and there is one artifact to deploy.
+
+Routes are gated in three tiers (guest, auth pages, authenticated). The
+template is the assumed frontend for **kita-mobile**, the prerender target of
+**kita-seo-engine** track A, and the web half of **kita-auth**.
 
 ## What's inside
 
-| File | Purpose |
-|---|---|
-| `nuxt.config.template.ts` | Copy to `nuxt.config.ts`, rename `{{APP_NAME}}` / `{{APP_URL}}` / `{{APP_TAGLINE}}`. Hybrid SSR config: `ssr:true` + `routeRules` catch-all `ssr:false`, manifest-driven prerender, `MOBILE_BUILD` / `SKIP_ENTITY_PRERENDER` env splits. |
-| `package.json.template.json` | Copy to `package.json`, rename `{{app-name}}`. Dev / generate / deploy / mobile / test scripts. Prune deps you don't need (see below). |
-| `middleware/auth.pattern.js` | Copy to `src/middleware/auth.ts` (or `.js`). Three-tier route gating: public / guest-allowed / authenticated + email-verification gate. |
-| `plugins/README.md` | Client-only plugin conventions + the dev-auto-auth pattern. |
-| `layouts/README.md` | Layout role separation (default / dashboard / auth / mobile-auth / docs). |
-| `scripts/seo/entity-routes.json` | Sample entity-route manifest. Your nightly data job replaces this with real ids. |
-| `scripts/shell/deploy-web-app.sh` | **Stub.** Replace with your host's deploy steps (S3/CloudFront, Netlify, Vercel…). |
-| `scripts/shell/deploy-seo-pages.sh` | **Stub.** Replace with your SEO-page deploy steps. |
-| `scripts/android-env.sh`, `scripts/ios-env.sh` | **Stubs.** Capacitor env setup for native builds. |
-| `e2e/smoke.spec.ts` | Minimal Playwright smoke test. Add a `webServer` block to your playwright config to run it against `nuxt preview`. |
-| `.env.example` | Every env var this skeleton reads, with shapes. |
-
-## Quick start
-
-```bash
-# 1. Scaffold (or drop these files into an existing Nuxt app)
-npm create nuxt@latest my-app && cd my-app
-
-# 2. Install the skeleton (from this repo)
-cp /path/to/kita-web/nuxt.config.template.ts ./nuxt.config.ts
-cp /path/to/kita-web/package.json.template.json ./package.json
-cp /path/to/kita-web/middleware/auth.pattern.js ./middleware/auth.ts
-cp -r /path/to/kita-web/scripts ./scripts
-
-# 3. Rename the placeholders
-#    {{app-name}} in package.json
-#    {{APP_NAME}} / {{APP_URL}} / {{APP_TAGLINE}} in nuxt.config.ts
-
-# 4. Install and run
-npm install
-npm run dev        # → http://localhost:7777
+```
+kita-web/
+├── template/                      ← copy this into your product's web app
+│   ├── nuxt.config.template.ts    hybrid-SSR config ({{APP_NAME}} {{APP_URL}} {{APP_TAGLINE}})
+│   ├── package.template.json      deps + scripts ({{app-name}})
+│   ├── content.config.ts          content/docs/** collection
+│   ├── app/
+│   │   ├── app.vue                UApp + skip link
+│   │   ├── layouts/               default (marketing), auth (card), dashboard (app shell)
+│   │   ├── middleware/auth.global.ts   the three-tier gate
+│   │   ├── plugins/               auth.client.ts (Firebase → kita-auth store), dev-auto-auth.client.ts
+│   │   ├── pages/                 starter pages for every tier (replace the copy)
+│   │   └── utils/                 safeNext(), missingFirebaseKeys()
+│   ├── content/docs/              in-git docs, prerendered every deploy
+│   ├── public/                    favicon, robots.template.txt, sitemap.template.xml (the sitemap index)
+│   ├── scripts/seo/route-manifest.json   entity ids (shared with kita-seo-engine)
+│   ├── scripts/shell/             deploy-web-app.sh, deploy-seo-pages.sh, lib.sh
+│   ├── scripts/serve-dist.mjs     serves dist/ the way S3 + CloudFront must
+│   ├── e2e/ + playwright.config.ts   tier and hydration checks against dist/
+│   └── .env.example
+└── scripts/verify-adoption.sh     proves the template adopts, builds and gates
 ```
 
-Then build your pages:
+Adopting the template gives you a working app. Your own work starts after
+that: the page copy, your routes and your backend.
 
-1. Create `pages/index.vue`, `pages/signin.vue`, `pages/signup.vue`, and any
-   public routes. Add their paths to `routeRules` (`ssr:true`) and the
-   `prerender.routes` list in `nuxt.config.ts`.
-2. Entity pages (the per-record pages that make the site crawlable):
-   create `pages/record/[id].vue` rendering guest-tier content from your API,
-   and point your nightly data job at `scripts/seo/entity-routes.json`
-   (`{ "ids": [...] }`). The batch job refreshes the manifest and rebuilds
-   *data*, independent of code deploys.
-3. `npx nuxi generate` → `dist/` is the artifact. Serve it from any static
-   host. Authenticated pages hydrate as SPA from the shell.
+## Adopt it
+
+You need Node 22.5 or later. Adopt into your product's web directory
+(`my-app/web` below), not into the module checkout. The **kita-auth** session
+store is required: the middleware, plugin and auth pages call
+`useAuthStore()`.
+
+```bash
+# From the product root, with kita-web and kita-auth checked out beside it
+# (./scaffold.sh my-app kita-web kita-auth ... does that).
+mkdir web && cp -R kita-web/template/. web/ && cd web
+
+# 1. Rename templates: x.template.ext -> x.ext
+find . -name '*.template.*' | while read -r f; do mv "$f" "${f/.template/}"; done
+
+# 2. The session store from kita-auth
+mkdir -p app/stores && cp ../kita-auth/frontend/auth-store.pattern.ts app/stores/auth.ts
+
+# 3. Fill the placeholders (APP_URL is the bare host)
+grep -rlE '\{\{[A-Za-z_-]+\}\}' . | xargs sed -i \
+  -e 's|{{APP_NAME}}|Acme Ledger|g' -e 's|{{APP_URL}}|acme.com|g' \
+  -e 's|{{APP_TAGLINE}}|Bookkeeping that closes itself.|g' -e 's|{{app-name}}|acme-ledger|g'
+grep -rnE '\{\{[A-Za-z_-]+\}\}' . || echo "all placeholders filled"
+
+# 4. Configure, install, run
+cp .env.example .env     # Firebase web config, API base
+npm install
+npm run dev              # http://localhost:7777
+npm run generate         # dist/ is the artifact
+```
+
+`scripts/verify-adoption.sh` runs these exact steps with sample values.
+
+Then make it yours:
+
+1. Replace the copy in `app/pages/`. Keep one `<h1>` per page and
+   `useSeoMeta()` on every public page.
+2. New public route: add it to `PUBLIC_ROUTES` in `nuxt.config.ts` (and
+   `SITEMAP_ROUTES` if it belongs in the sitemap) **and** to `GUEST_EXACT` or
+   `GUEST_PREFIXES` in `app/middleware/auth.global.ts`. New app route: add
+   the page with `definePageMeta({ layout: 'dashboard' })`. It is gated by
+   default.
+3. Entity pages: `app/pages/record/[id].vue` fetches
+   `${NUXT_PUBLIC_API_BASE}/records/:id` (sample data when unset). Your
+   nightly data job rewrites `scripts/seo/route-manifest.json`.
+4. With kita-seo-engine, replace `public/sitemap.xml` with its sitemap index.
+   That index already references the `sitemap-main.xml` this template builds.
+
+## Route tiers
+
+| Tier | Routes (starter) | Rendering | Rule |
+|---|---|---|---|
+| guest | `/`, `/pricing`, `/about`, `/docs/**`, `/record/**` | prerendered HTML | Anyone. Never waits for Firebase. Pages show CTAs where data needs auth. |
+| auth pages | `/signin`, `/signup`, `/reset-password` | prerendered HTML | Signed-in, verified users go on to `?next=` (same-origin paths only) or `/dashboard`. |
+| authenticated | everything else | SPA (`200.html`) | Guests go to `/signin?next=<path>`. `/dashboard`, `/account`, `/settings` also need a verified email, otherwise the user goes to `/please-verify-email`. |
+
+The middleware runs on the client only. The server renders only the guest
+and auth tiers, and it sees every visitor as a guest.
+
+Missing Firebase config does not fail the build. The auth plugin logs the
+missing keys, gated routes redirect to `/signin`, and the sign-in page says
+auth is not configured.
 
 ## The single-artifact rules
 
-These are load-bearing — the config comments explain the why:
+These rules are load-bearing. The config comments explain why.
 
 1. `ssr: true` globally, then `routeRules: { '/**': { ssr: false } }` flips
-   the default back to client-rendering. Public routes are re-enabled to SSR
-   route-by-route. Never widen SSR to authenticated routes — the server sees
-   every request as a guest.
-2. Prerender routes come from **build-time manifest files**, not from
-   crawling (`crawlLinks: false`). Crawling is dangerous: SSR'd pages contain
-   real links, so the prerenderer would try to render the entire
+   the default back to client rendering. Public routes are re-enabled one by
+   one, **together with their `_payload.json`**. `'/**'` also matches
+   `/pricing/_payload.json`, and a payload rendered with `ssr:false` is
+   written out as SPA-shell HTML, which breaks client-side navigation.
+2. Prerender routes come from build-time manifest files, never from crawling
+   (`crawlLinks: false`). SSR'd pages contain real links into the
    authenticated app.
-3. `MOBILE_BUILD=1` — Capacitor copies the whole public dir into the app
-   bundle, so mobile builds skip entity prerenders entirely (they once
-   inflated an IPA 20MB → 44MB).
-4. `SKIP_ENTITY_PRERENDER=1` — entity pages are DATA, not code. The nightly
-   batch job owns them; code deploys skip them (rebuilding once cost ~47min
-   of API calls for identical output).
+3. `MOBILE_BUILD=1` skips entity prerenders. Capacitor bundles the whole
+   public dir (an IPA once grew from 20MB to 44MB).
+4. `SKIP_ENTITY_PRERENDER=1` is set by code deploys. Entity pages are data,
+   and the nightly batch owns them.
+5. Never read auth state in anything that prerenders. Decide what to render
+   from runtime config (`missingFirebaseKeys()`), not from `$firebaseAuth`,
+   or hydration mismatches.
 
 ## Scripts
 
 | Script | What it does |
 |---|---|
-| `npm run dev` | Dev server on :7777 |
-| `npm run generate` | The artifact: prerendered static + SPA shell → `dist/` |
+| `npm run dev` | Dev server on :7777 (kita-mobile's live-reload target) |
+| `npm run generate` | The artifact: prerendered public pages + SPA shell → `dist/` |
+| `npm run generate:mobile` | `MOBILE_BUILD=1 nuxt generate` |
 | `npm run build` | `nuxt build` (SSR server build, if you need one) |
-| `npm run preview` | Serve the generated `dist/` locally |
-| `npm run deploy:dev` / `deploy:prod` | Deploy scripts (**stubs** — wire to your host) |
-| `npm run build:mobile` / `build:ios:prod` / `build:android:prod` | Capacitor native builds (`MOBILE_BUILD=1`) |
-| `npm run seo:deploy` | SEO-page deploy (**stub**) |
-| `npm test` / `test:watch` | vitest |
-| `npm run test:e2e` | Playwright smoke test |
+| `npm run preview` | Serve `dist/` like the production host (`scripts/serve-dist.mjs`, :4173) |
+| `npm run test:e2e` | Playwright against `dist/`: prerendered HTML, hydration, all three tiers, signed-in paths |
+| `npm run deploy:dev` / `deploy:prod` | Code deploy to S3 + CloudFront (below) |
+| `npm run seo:deploy` | Manual entity-page deploy (below) |
+
+Pass flags through npm: `npm run deploy:dev -- --dry-run`.
+
+## Deploy
+
+`scripts/shell/deploy-web-app.sh <dev|prod> [--dry-run] [--skip-build] [--backup] [--yes]`
+
+This is kita-infra's `static-site-deploy.sh` pattern, made env-driven and
+dry-runnable. It runs `SKIP_ENTITY_PRERENDER=1 nuxt generate`, then a quality
+gate, then an additive S3 sync (never `--delete`; `/_nuxt` is immutable, HTML
+is `must-revalidate`). Sitemaps are uploaded one by one and `record/` is left
+alone. It then uploads the source snapshot and invalidates CloudFront.
+
+| Variable | Needed | Purpose |
+|---|---|---|
+| `DEPLOY_BUCKET` | always | S3 bucket that serves the site |
+| `CLOUDFRONT_DISTRIBUTION_ID` | always | e.g. `E1234567890ABC` (format-checked) |
+| `DEPLOY_BACKUP_BUCKET` | `--backup` | backup sync target |
+| `SRC_BUCKET`, `SRC_KEY` | optional | source snapshot (`web-src/latest.tar.gz`) that kita-seo-engine's nightly job rebuilds from |
+| `SITE_URL` | `seo:deploy` | origin for `record-sitemap.xml` |
+| `KITA_SEO_ENGINE_DIR` | optional | where `track-a/build-record-sitemap.mjs` lives (default `../kita-seo-engine`) |
+
+Set the variables in the environment or in `.env.deploy.<env>` (gitignored).
+The environment wins over the file.
+
+- `--dry-run` runs the real build and gate, prints every `aws` command, and
+  publishes nothing. It needs no AWS credentials.
+- Missing or template values (`YOURAPP`, `PLACEHOLDER`, `{{…}}`) exit **2**
+  and list every missing setting. A failed gate exits **3**. Nothing is
+  published in either case.
+- `prod` asks you to type `prod` unless you pass `--yes`. Keep that human
+  gate for anything a person runs by hand.
+
+`scripts/shell/deploy-seo-pages.sh <dev|prod> [--dry-run] [--skip-build] [--yes]`
+is the manual version of kita-seo-engine's nightly job, for use after you
+change the route manifest. It builds with entity pages and rebuilds
+`record-sitemap.xml` with kita-seo-engine's script. It refuses to publish if
+fewer than `ENTITY_MIN_RATIO` (default 0.9) of the manifest ids got a page.
+It then syncs `record/` + `/_nuxt` additively and invalidates `/record/*`.
+
+**Host requirements** (S3 + CloudFront). `scripts/serve-dist.mjs` models
+them:
+
+- `/path` and `/path/` must serve `path/index.html`. Use the S3 website
+  endpoint as origin, or a CloudFront Function that appends `index.html` on a
+  REST origin. If you skip this, crawlers get the SPA shell instead of the
+  prerendered page.
+- 403/404 must map to `/200.html` with status 200. This is the SPA fallback
+  for authenticated routes.
 
 ## Environment
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `APP_ENV` | `""` | Environment label (`dev`/`staging`/`prod`). Exposed as `runtimeConfig.public.appEnv` for page-level branching. |
-| `MOBILE_BUILD` | unset | `=1`: skip entity prerenders (Capacitor bundles the public dir). |
-| `SKIP_ENTITY_PRERENDER` | unset | `=1`: code deploys skip data-page rebuilds. |
-| `NODE_ENV` | — | `development` enables the dev-auto-auth config guard. |
-| `DEV_AUTOAUTH_EMAIL` / `DEV_AUTOAUTH_PASSWORD` | `""` | Dev-only auto sign-in. The `NODE_ENV` guard keeps these out of `nuxi generate` output even when present in the build shell. |
+| `APP_ENV` | `""` | `dev`/`prod`. Exposed as `runtimeConfig.public.appEnv` and as the `__APP_ENV__` build define (kita-mobile reads it). |
+| `NUXT_PUBLIC_API_BASE` | `""` | kita-api base URL for entity pages |
+| `NUXT_PUBLIC_FIREBASE_API_KEY`, `_AUTH_DOMAIN`, `_PROJECT_ID`, `_APP_ID` | `""` | Firebase **web** config (public by design). Baked in at generate time. |
+| `MOBILE_BUILD` | unset | `=1`: skip entity prerenders |
+| `SKIP_ENTITY_PRERENDER` | unset | `=1`: skip entity prerenders (code deploys) |
+| `DEV_AUTOAUTH_EMAIL` / `_PASSWORD` | `""` | Dev-only auto sign-in. Blanked unless `NODE_ENV=development`. |
 
-See `.env.example`. Secrets never go in `runtimeConfig.public` — see the
-**kita-auth** repo for the session/auth pattern.
+Secrets never go in `runtimeConfig.public`.
 
-## Sibling kita repos
+## Proving it
 
-- **kita-api** — API design patterns (route families, envelopes, pagination, auth).
-- **kita-auth** — Firebase OAuth → session flow, API Gateway authorizer.
-- **kita-seo-engine** — programmatic SEO: the nightly entity-rebuild machine.
-- **kita-infra** — VPC, deploy scripts, backup patterns.
+```bash
+scripts/verify-adoption.sh [workdir]    # default: a new temp dir
+```
+
+The script adopts the template into a scratch app with sample values. It
+takes kita-auth's store from `KITA_AUTH_DIR`, `../kita-auth`, or a shallow
+clone. Then it installs and runs `nuxt build` and `nuxt generate`, and
+asserts:
+
+- every public page is prerendered with real content;
+- gated routes are not prerendered, and `200.html` is a bare shell;
+- the sitemaps and `robots.txt` agree;
+- no placeholders or dev credentials reach `dist/`;
+- the e2e suite passes, including signed-in paths with the real Firebase SDK
+  and kita-auth store (session seeded in IndexedDB, Google's endpoint
+  mocked);
+- the deploy scripts refuse without config and dry-run with it;
+- the mobile build ships no entity pages and bakes `__APP_ENV__`.
+
+It takes about 3 minutes. It never touches AWS.
+
+## Sibling kita modules
+
+- **kita-auth** (required for gating): `frontend/auth-store.pattern.ts` →
+  `app/stores/auth.ts`, used as-is. Implement `POST /auth/sync` on your
+  backend.
+- **kita-mobile**: set its `KITA_WEB_DIR` to your adopted app (for example
+  `../web`), not to the kita-web module checkout. Its
+  `src/composables`, `src/services` and `src/utils` templates go under
+  `app/` (Nuxt 4 source dir). It runs `MOBILE_BUILD=1 nuxi generate` there,
+  and the dev server is on :7777.
+- **kita-seo-engine**: track A reads the same
+  `scripts/seo/route-manifest.json`, expects `dist/record/<id>/index.html` +
+  `dist/200.html`, and rebuilds from the snapshot that `deploy-web-app.sh`
+  uploads when `SRC_BUCKET` is set.
+- **kita-infra**: `deploy/static-site-deploy.sh` is the origin of the deploy
+  rules. kita-web ships its own env-driven version because that script has
+  hardcoded buckets, interactive prompts and no dry run.
+- **kita-api**: the API contract that `NUXT_PUBLIC_API_BASE` points at.
 
 ## Conventions
 
-- One shell per *user context* (anonymous / authenticated / mobile-native),
-  not per page. Pages declare `definePageMeta({ layout: 'dashboard' })`.
-- `.client.ts` suffix for anything touching `window`/DOM — non-negotiable
-  with hybrid SSR, since the prerenderer executes plugins during generate.
-- Dev conveniences go behind both a filename signal (`dev-*`) and a config
-  guard; never let them leak into a production build.
-- SSR-unsafe third-party libs get client-only plugin registration, never
-  direct imports in shared code paths.
+- One layout per *user context*, not per page (`app/layouts/README.md`).
+- `.client.ts` for anything touching `window`/DOM (`app/plugins/README.md`).
+- Dev conveniences go behind a filename signal (`dev-*`) and a config guard.
+- SSR-unsafe libraries get client-only registration or dynamic imports.

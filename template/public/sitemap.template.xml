@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- sitemap.xml — the sitemap INDEX. robots.txt lists ONLY this file.
+     sitemap-main.xml is built by @nuxtjs/sitemap from nuxt.config.
+     With kita-seo-engine, replace this file with its public/sitemap.xml,
+     which also lists record-sitemap.xml and tier1-sitemap.xml. -->
+<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <sitemap><loc>https://{{APP_URL}}/sitemap-main.xml</loc></sitemap>
+</sitemapindex>

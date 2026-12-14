@@ -244,3 +244,10 @@ It takes about 3 minutes. It never touches AWS.
 - `.client.ts` for anything touching `window`/DOM (`app/plugins/README.md`).
 - Dev conveniences go behind a filename signal (`dev-*`) and a config guard.
 - SSR-unsafe libraries get client-only registration or dynamic imports.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+If you build on kita-web, keep the NOTICE with your copy.
+
+kita-web is part of [kita](https://github.com/cunicopia-dev/kita), a kit of small parts for building micro-SaaS.
